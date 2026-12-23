@@ -10,7 +10,7 @@ on:
       kernel_branch:
         description: 'Tên nhánh (Branch)'
         required: true
-        default: 'lineage-21'
+        default: 'lineage-18.1'
       defconfig:
         description: 'File cấu hình Defconfig'
         required: true
@@ -58,8 +58,8 @@ jobs:
           export SUBARCH=arm
           export CROSS_COMPILE=$(pwd)/../toolchain/bin/arm-linux-androideabi-
           mkdir -p out
-          make O=out ${{ github.event.inputs.defconfig }}
-          make -j$(nproc --all) O=out zImage-dtb
+          make O=out HOSTCFLAGS="-fcommon" ${{ github.event.inputs.defconfig }}
+          make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" zImage-dtb
 
       - name: Đóng gói thành file ZIP AnyKernel3
         run: |
