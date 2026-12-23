@@ -1,4 +1,4 @@
-name: Build Kernel 3.18.140 j2y18lte + KernelSU-Next
+name: Build Kernel j2y18lte + KernelSU-Next + ZRAM 8GB
 
 on:
   workflow_dispatch:
@@ -38,9 +38,9 @@ jobs:
         run: |
           DOMAIN="github.com"
           git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "https://${DOMAIN}/${{ github.event.inputs.kernel_repo }}.git" kernel
-          ls -la kernel/arch/arm/configs/ | grep -iE "8917|j2"
+          ls -la kernel/arch/arm/configs/ | grep -iE "8917|8937|j2|sec" || ls -la kernel/arch/arm/configs/
 
-      - name: Tích hợp KernelSU-Next và cấu hình ZRAM / Android 14
+      - name: Tích hợp KernelSU-Next và cấu hình ZRAM 8GB / Android 14
         working-directory: kernel
         run: |
           DOMAIN="github.com"
@@ -55,10 +55,13 @@ jobs:
           CONFIG_HAVE_KPROBES=y
           CONFIG_KPROBE_EVENTS=y
           CONFIG_KSU_KPROBE_HOOKS=y
+          CONFIG_SWAP=y
           CONFIG_ZSMALLOC=y
           CONFIG_ZRAM=y
           CONFIG_ZRAM_LZ4_COMPRESS=y
           CONFIG_CRYPTO_LZ4=y
+          CONFIG_CRYPTO_LZ4HC=y
+          CONFIG_ZRAM_WRITEBACK=y
           CONFIG_BPF=y
           CONFIG_BPF_SYSCALL=y
           CONFIG_CGROUP_BPF=y
@@ -85,10 +88,10 @@ jobs:
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel/anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel/anykernel.sh
-          cd anykernel && zip -r9 ../Kernel-j2y18lte-KSUNext.zip * -x .git README.md *placeholder
+          cd anykernel && zip -r9 ../Kernel-j2y18lte-KSUNext-ZRAM8G.zip * -x .git README.md *placeholder
 
       - name: Tải lên thành phẩm (Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: Kernel-j2y18lte-KSUNext
-          path: Kernel-j2y18lte-KSUNext.zip
+          name: Kernel-j2y18lte-KSUNext-ZRAM8G
+          path: Kernel-j2y18lte-KSUNext-ZRAM8G.zip
