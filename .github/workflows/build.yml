@@ -12,9 +12,9 @@ on:
         required: true
         default: 'lineage-18.1'
       defconfig:
-        description: 'Tên file Defconfig thật trong arch/arm/configs/'
+        description: 'Tên file Defconfig'
         required: true
-        default: 'lineageos_j2y18lte_defconfig'
+        default: 'msm8917_sec_j2y18lte_open_defconfig'
 
 jobs:
   build:
@@ -25,25 +25,30 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           df -h
 
-      - name: Cài đặt công cụ và Toolchain ARM32
+      - name: Cài đặt công cụ hỗ trợ
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev python2 python3 zip unzip wget gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev python2 python3 zip unzip wget
 
-      - name: Tải Kernel Source và kiểm tra Defconfig
+      - name: Tải Kernel Source và Toolchain GCC 4.9
         run: |
-          DOMAIN="github.com"
-          git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "https://${DOMAIN}/${{ github.event.inputs.kernel_repo }}.git" kernel
-          ls -la kernel/arch/arm/configs/
+          GH="https://github.com"
+          SRC_PATH="${{ github.event.inputs.kernel_repo }}"
+          TC_ORG="LineageOS"
+          TC_NAME="android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9"
+          git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "${GH}/${SRC_PATH}.git" kernel
+          git clone --depth=1 "${GH}/${TC_ORG}/${TC_NAME}.git" toolchain
 
-      - name: Tích hợp KernelSU-Next và cấu hình ZRAM 8GB / Android 14
+      - name: Tích hợp KernelSU-Next, ZRAM 8GB và vá lỗi cấu hình Samsung
         working-directory: kernel
         run: |
-          DOMAIN="github.com"
-          git clone --depth=1 -b legacy "https://${DOMAIN}/KernelSU-Next/KernelSU-Next.git" KernelSU-Next
+          GH="https://github.com"
+          KSU_ORG="KernelSU-Next"
+          git clone --depth=1 -b legacy "${GH}/${KSU_ORG}/KernelSU-Next.git" KernelSU-Next
           ln -sf "$(pwd)/KernelSU-Next/kernel" drivers/kernelsu
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+          
           TARGET_CFG="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           cat << 'EOF' >> "$TARGET_CFG"
           CONFIG_KSU=y
@@ -61,6 +66,8 @@ jobs:
           CONFIG_BPF=y
           CONFIG_BPF_SYSCALL=y
           CONFIG_CGROUP_BPF=y
+          # CONFIG_SEC_DEBUG is not set
+          # CONFIG_TIMA is not set
           EOF
 
       - name: Biên dịch Kernel (zImage-dtb)
@@ -68,16 +75,18 @@ jobs:
         run: |
           export ARCH=arm
           export SUBARCH=arm
-          export CROSS_COMPILE=arm-linux-gnueabi-
-          export LD=arm-linux-gnueabi-ld.bfd
+          TC_BIN="$(pwd)/../toolchain/bin/arm-linux-androideabi-"
+          export CROSS_COMPILE="$TC_BIN"
+          export LD="${TC_BIN}ld.bfd"
           mkdir -p out
-          make O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd ${{ github.event.inputs.defconfig }}
-          make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd KCFLAGS="-Wno-error -fno-pie" zImage-dtb
+          make O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" ${{ github.event.inputs.defconfig }}
+          make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" KCFLAGS="-Wno-error" zImage-dtb
 
       - name: Đóng gói thành file ZIP AnyKernel3
         run: |
-          DOMAIN="github.com"
-          git clone --depth=1 "https://${DOMAIN}/osm0sis/AnyKernel3.git" anykernel
+          GH="https://github.com"
+          AK_ORG="osm0sis"
+          git clone --depth=1 "${GH}/${AK_ORG}/AnyKernel3.git" anykernel
           cp kernel/out/arch/arm/boot/zImage-dtb anykernel/
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel/anykernel.sh
