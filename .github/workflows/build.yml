@@ -39,7 +39,7 @@ jobs:
           git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "${GH}/${SRC_PATH}.git" kernel
           git clone --depth=1 "${GH}/${TC_ORG}/${TC_NAME}.git" toolchain
 
-      - name: Tích hợp KernelSU-Next, ZRAM 8GB và vá lỗi cấu hình Samsung
+      - name: Tích hợp KernelSU-Next, ZRAM 8GB và vá lỗi biên dịch
         working-directory: kernel
         run: |
           GH="https://github.com"
@@ -49,8 +49,13 @@ jobs:
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
           
+          # Vá xung đột macro is_boot_recovery trong sec_debug.h
+          sed -i 's/extern unsigned int is_boot_recovery(void);/#ifndef is_boot_recovery\nextern unsigned int is_boot_recovery(void);\n#endif/g' include/linux/sec_debug.h
+          
           TARGET_CFG="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           cat << 'EOF' >> "$TARGET_CFG"
+          CONFIG_MIGRATION=y
+          CONFIG_COMPACTION=y
           CONFIG_KSU=y
           CONFIG_KPROBES=y
           CONFIG_HAVE_KPROBES=y
@@ -66,8 +71,6 @@ jobs:
           CONFIG_BPF=y
           CONFIG_BPF_SYSCALL=y
           CONFIG_CGROUP_BPF=y
-          # CONFIG_SEC_DEBUG is not set
-          # CONFIG_TIMA is not set
           EOF
 
       - name: Biên dịch Kernel (zImage-dtb)
