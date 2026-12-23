@@ -11,14 +11,10 @@ on:
         description: 'Tên nhánh (Branch)'
         required: true
         default: 'lineage-18.1'
-      base_defconfig:
-        description: 'Base Defconfig'
+      defconfig:
+        description: 'Tên file Defconfig thật trong arch/arm/configs/'
         required: true
-        default: 'msm8917_sec_defconfig'
-      variant_defconfig:
-        description: 'Variant Defconfig (j2y18lte)'
-        required: true
-        default: 'msm8917_sec_j2y18lte_open_defconfig'
+        default: 'lineageos_j2y18lte_defconfig'
 
 jobs:
   build:
@@ -34,11 +30,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev python2 python3 zip unzip wget gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
 
-      - name: Tải Kernel Source
+      - name: Tải Kernel Source và kiểm tra Defconfig
         run: |
           DOMAIN="github.com"
           git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "https://${DOMAIN}/${{ github.event.inputs.kernel_repo }}.git" kernel
-          ls -la kernel/arch/arm/configs/ | grep -iE "8917|8937|j2|sec" || ls -la kernel/arch/arm/configs/
+          ls -la kernel/arch/arm/configs/
 
       - name: Tích hợp KernelSU-Next và cấu hình ZRAM 8GB / Android 14
         working-directory: kernel
@@ -48,7 +44,7 @@ jobs:
           ln -sf "$(pwd)/KernelSU-Next/kernel" drivers/kernelsu
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
-          TARGET_CFG="arch/arm/configs/${{ github.event.inputs.variant_defconfig }}"
+          TARGET_CFG="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           cat << 'EOF' >> "$TARGET_CFG"
           CONFIG_KSU=y
           CONFIG_KPROBES=y
@@ -74,10 +70,8 @@ jobs:
           export SUBARCH=arm
           export CROSS_COMPILE=arm-linux-gnueabi-
           export LD=arm-linux-gnueabi-ld.bfd
-          export VARIANT_DEFCONFIG="${{ github.event.inputs.variant_defconfig }}"
-          export SELINUX_DEFCONFIG="selinux_defconfig"
           mkdir -p out
-          make O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd ${{ github.event.inputs.base_defconfig }}
+          make O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd ${{ github.event.inputs.defconfig }}
           make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd KCFLAGS="-Wno-error -fno-pie" zImage-dtb
 
       - name: Đóng gói thành file ZIP AnyKernel3
