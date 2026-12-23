@@ -1,4 +1,4 @@
-name: Build Kernel j2y18lte + KernelSU-Next
+name: Build Kernel 3.18.140 j2y18lte + KernelSU-Next
 
 on:
   workflow_dispatch:
@@ -29,20 +29,18 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           df -h
 
-      - name: Cài đặt công cụ hỗ trợ
+      - name: Cài đặt công cụ và Toolchain ARM32
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev python2 python3 zip unzip wget
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev python2 python3 zip unzip wget gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
 
-      - name: Tải Kernel Source và Toolchain GCC 4.9
+      - name: Tải Kernel Source
         run: |
           DOMAIN="github.com"
-          TC_REPO="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9"
           git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "https://${DOMAIN}/${{ github.event.inputs.kernel_repo }}.git" kernel
-          git clone --depth=1 "https://${DOMAIN}/${TC_REPO}.git" toolchain
           ls -la kernel/arch/arm/configs/ | grep -iE "8917|j2"
 
-      - name: Tích hợp KernelSU-Next (Nhánh Legacy cho Kernel 3.18)
+      - name: Tích hợp KernelSU-Next và cấu hình ZRAM / Android 14
         working-directory: kernel
         run: |
           DOMAIN="github.com"
@@ -51,31 +49,38 @@ jobs:
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
           TARGET_CFG="arch/arm/configs/${{ github.event.inputs.variant_defconfig }}"
-          echo "CONFIG_KSU=y" >> "$TARGET_CFG"
-          echo "CONFIG_KPROBES=y" >> "$TARGET_CFG"
-          echo "CONFIG_HAVE_KPROBES=y" >> "$TARGET_CFG"
-          echo "CONFIG_KPROBE_EVENTS=y" >> "$TARGET_CFG"
-          echo "CONFIG_KSU_KPROBE_HOOKS=y" >> "$TARGET_CFG"
+          cat << 'EOF' >> "$TARGET_CFG"
+          CONFIG_KSU=y
+          CONFIG_KPROBES=y
+          CONFIG_HAVE_KPROBES=y
+          CONFIG_KPROBE_EVENTS=y
+          CONFIG_KSU_KPROBE_HOOKS=y
+          CONFIG_ZSMALLOC=y
+          CONFIG_ZRAM=y
+          CONFIG_ZRAM_LZ4_COMPRESS=y
+          CONFIG_CRYPTO_LZ4=y
+          CONFIG_BPF=y
+          CONFIG_BPF_SYSCALL=y
+          CONFIG_CGROUP_BPF=y
+          EOF
 
       - name: Biên dịch Kernel (zImage-dtb)
         working-directory: kernel
         run: |
           export ARCH=arm
           export SUBARCH=arm
-          TC_BIN="$(pwd)/../toolchain/bin/arm-linux-androideabi-"
-          export CROSS_COMPILE="$TC_BIN"
-          export LD="${TC_BIN}ld.bfd"
+          export CROSS_COMPILE=arm-linux-gnueabi-
+          export LD=arm-linux-gnueabi-ld.bfd
           export VARIANT_DEFCONFIG="${{ github.event.inputs.variant_defconfig }}"
           export SELINUX_DEFCONFIG="selinux_defconfig"
           mkdir -p out
-          make O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" ${{ github.event.inputs.base_defconfig }}
-          make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" KCFLAGS="-Wno-error" zImage-dtb
+          make O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd ${{ github.event.inputs.base_defconfig }}
+          make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD=arm-linux-gnueabi-ld.bfd KCFLAGS="-Wno-error -fno-pie" zImage-dtb
 
       - name: Đóng gói thành file ZIP AnyKernel3
         run: |
           DOMAIN="github.com"
-          AK_REPO="osm0sis/AnyKernel3"
-          git clone --depth=1 "https://${DOMAIN}/${AK_REPO}.git" anykernel
+          git clone --depth=1 "https://${DOMAIN}/osm0sis/AnyKernel3.git" anykernel
           cp kernel/out/arch/arm/boot/zImage-dtb anykernel/
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel/anykernel.sh
