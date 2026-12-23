@@ -92,8 +92,11 @@ jobs:
           TC_BIN="$(pwd)/../toolchain/bin/arm-linux-androideabi-"
           export CROSS_COMPILE="$TC_BIN"
           export LD="${TC_BIN}ld.bfd"
+          export KCONFIG_VARIANT="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           mkdir -p out
           make O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" ${{ github.event.inputs.defconfig }}
+          ./scripts/config --file out/.config -d INPUT_BOOSTER -d MOBICORE_DRIVER
+          make O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" olddefconfig
           make -j$(nproc --all) O=out HOSTCFLAGS="-fcommon" LD="${TC_BIN}ld.bfd" KCFLAGS="-Wno-error" zImage-dtb
 
       - name: Đóng gói thành file ZIP AnyKernel3
@@ -112,3 +115,4 @@ jobs:
         with:
           name: Kernel-j2y18lte-KSUNext-ZRAM8G
           path: Kernel-j2y18lte-KSUNext-ZRAM8G.zip
+
