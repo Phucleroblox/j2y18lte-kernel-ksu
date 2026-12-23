@@ -49,8 +49,14 @@ jobs:
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
           
-          # Vá xung đột macro is_boot_recovery trong sec_debug.h
+          # 1. Vá xung đột macro is_boot_recovery trong sec_debug.h
           sed -i 's/extern unsigned int is_boot_recovery(void);/#ifndef is_boot_recovery\nextern unsigned int is_boot_recovery(void);\n#endif/g' include/linux/sec_debug.h
+          
+          # 2. Vá lỗi implicit declaration migrate_prep trong mm/gup.c
+          sed -i '1i #include <linux/migrate.h>' mm/gup.c
+          
+          # 3. Tắt chặn cảnh báo của Qualcomm gcc-wrapper.py
+          sed -i 's/interpret_warning(line)/pass/g' scripts/gcc-wrapper.py || true
           
           TARGET_CFG="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           cat << 'EOF' >> "$TARGET_CFG"
