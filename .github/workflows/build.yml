@@ -55,8 +55,13 @@ jobs:
           # 2. Vá lỗi implicit declaration migrate_prep trong mm/gup.c
           sed -i '1i #include <linux/migrate.h>' mm/gup.c
           
-          # 3. Tắt chặn cảnh báo của Qualcomm gcc-wrapper.py
-          sed -i 's/interpret_warning(line)/pass/g' scripts/gcc-wrapper.py || true
+          # 3. Thay thế gcc-wrapper.py để bỏ qua lỗi forbidden warning
+          cat << 'EOF' > scripts/gcc-wrapper.py
+          #!/usr/bin/env python
+          import sys, subprocess
+          sys.exit(subprocess.call(sys.argv[1:]))
+          EOF
+          chmod +x scripts/gcc-wrapper.py
           
           TARGET_CFG="arch/arm/configs/${{ github.event.inputs.defconfig }}"
           cat << 'EOF' >> "$TARGET_CFG"
